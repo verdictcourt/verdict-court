@@ -32,12 +32,25 @@ export type TransitionContext = {
   respondentConsented: boolean;
   benchApproved: boolean;
   recordLocked: boolean;
+  /**
+   * Readiness addition (2026-12-07): the Bench's recorded attestation that a
+   * hypothetical-mode filing has been de-identified (no full names, handles,
+   * employers, addresses, schools, unique photos, phone numbers, or license
+   * plates — see lib/policy.ts `hypotheticalIdentifiersToRemove`). VC-01
+   * asserted this rule in copy only; the state machine now enforces it.
+   */
+  deidentifiedConfirmed: boolean;
 };
+
+const benchGatedTargets: readonly CaseStatus[] = ["respondent_pending", "record_lock", "deliberating", "verdict_ready", "closed"];
+const consentGatedTargets: readonly CaseStatus[] = ["record_lock", "deliberating", "verdict_ready", "closed"];
+const lockGatedTargets: readonly CaseStatus[] = ["deliberating", "verdict_ready", "closed"];
 
 export function canTransition(from: CaseStatus, to: CaseStatus, context: TransitionContext) {
   if (!transitions[from].includes(to)) return false;
-  if (["respondent_pending", "record_lock", "deliberating", "verdict_ready", "closed"].includes(to) && !context.benchApproved) return false;
-  if (context.mode === "public_two_sided" && ["record_lock", "deliberating", "verdict_ready", "closed"].includes(to) && !context.respondentConsented) return false;
-  if (["deliberating", "verdict_ready", "closed"].includes(to) && !context.recordLocked) return false;
+  if (benchGatedTargets.includes(to) && !context.benchApproved) return false;
+  if (context.mode === "public_two_sided" && consentGatedTargets.includes(to) && !context.respondentConsented) return false;
+  if (context.mode === "hypothetical" && consentGatedTargets.includes(to) && !context.deidentifiedConfirmed) return false;
+  if (lockGatedTargets.includes(to) && !context.recordLocked) return false;
   return true;
 }
